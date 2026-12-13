@@ -1,0 +1,71 @@
+# Rearview Ads configuration. Secrets live in .env, never here.
+
+meta:
+  api_version: v27.0
+  base_url: https://graph.facebook.com
+  country: ES
+  ad_type: ALL
+  ad_active_status: ALL
+  page_size: 100
+  max_retries: 3
+  backoff_seconds: 5
+  fields:
+    - id
+    - page_id
+    - page_name
+    - ad_creation_time
+    - ad_creative_bodies
+    - ad_creative_link_titles
+    - ad_creative_link_descriptions
+    - ad_creative_link_captions
+    - ad_delivery_start_time
+    - ad_delivery_stop_time
+    - ad_snapshot_url
+    - publisher_platforms
+    - languages
+    - eu_total_reach
+    - target_ages
+    - target_gender
+    - target_locations
+    - age_country_gender_reach_breakdown
+    - beneficiary_payers
+
+google_trends:
+  geo: ES
+  category: 47          # Autos & Vehicles
+  timeframe: today 12-m
+  anchor_brand: Toyota
+
+analysis:
+  winner_days: 30
+
+paths:
+  raw: data/raw
+  processed: data/processed
+  db: data/rearview.duckdb
+
+# Official Spanish Facebook pages (Meta Ad Library advertiser search, 13/12/2026).
+# country_page: false = global page used because no Spanish page exists.
+brands:
+  - {name: BYD, origin: china, tier: mainstream, page_ids: [101288822701235], country_page: true}
+  - {name: MG, origin: china, tier: mainstream, page_ids: [105995161392076], country_page: true}
+  - {name: Omoda & Jaecoo, origin: china, tier: mainstream, page_ids: [105827098547919], country_page: true}
+  - {name: Leapmotor, origin: china, tier: mainstream, page_ids: [480610125128577], country_page: true}
+  - {name: Xpeng, origin: china, tier: mainstream, page_ids: [356410617552038], country_page: true}
+  - {name: Ebro, origin: china, tier: mainstream, page_ids: [1619635314964985], country_page: true}  # Spanish brand built on Chery platforms
+  - {name: Lynk & Co, origin: china, tier: mainstream, page_ids: [875809095880667], country_page: false}
+  - {name: Toyota, origin: japan, tier: mainstream, page_ids: [323521961007753], country_page: true}
+  - {name: Volkswagen, origin: europe, tier: mainstream, page_ids: [170742449609113], country_page: true}
+  - {name: SEAT, origin: europe, tier: mainstream, page_ids: [150368564974157], country_page: true}
+  - {name: CUPRA, origin: europe, tier: mainstream, page_ids: [2088956684500783], country_page: true}
+  - {name: Renault, origin: europe, tier: mainstream, page_ids: [281293385242779], country_page: true}
+  - {name: Dacia, origin: europe, tier: mainstream, page_ids: [173382506095391], country_page: true}
+  - {name: Hyundai, origin: korea, tier: mainstream, page_ids: [141223889286081], country_page: true}
+  - {name: Kia, origin: korea, tier: mainstream, page_ids: [299501107835], country_page: true}
+  - {name: Peugeot, origin: europe, tier: mainstream, page_ids: [115082821863330], country_page: true}
+  - {name: Tesla, origin: usa, tier: premium, page_ids: [254515547747520], country_page: false}
+  - {name: BMW, origin: europe, tier: premium, page_ids: [118001464881366], country_page: true}
+  - {name: Mercedes-Benz, origin: europe, tier: premium, page_ids: [325024352061], country_page: true}
+  - {name: Audi, origin: europe, tier: premium, page_ids: [223176904359705], country_page: true}
+  - {name: Volvo, origin: europe, tier: premium, page_ids: [158213781516], country_page: true}
+  - {name: Lexus, origin: japan, tier: premium, page_ids: [117291678288065], country_page: true}
