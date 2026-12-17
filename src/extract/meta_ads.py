@@ -3,6 +3,7 @@
 Usage:
     python -m src.extract.meta_ads --search BYD --max-pages 1
     python -m src.extract.meta_ads --brand BYD
+    python -m src.extract.meta_ads --all
 """
 import argparse
 import json
@@ -75,11 +76,18 @@ def _raise_for_error(payload, status):
 
 
 def _get_with_retry(url, params, meta_cfg):
-    """GET one page, retrying with exponential backoff on rate limits."""
+    """GET one page, retrying with exponential backoff on rate limits and dropped connections."""
     retries = meta_cfg["max_retries"]
     backoff = meta_cfg["backoff_seconds"]
     for attempt in range(retries + 1):
-        response = requests.get(url, params=params, timeout=60)
+        try:
+            response = requests.get(url, params=params, timeout=60)
+        except (requests.ConnectionError, requests.Timeout):
+            # Dropped connection or timeout: wait and try again.
+            if attempt == retries:
+                raise
+            time.sleep(backoff * 2**attempt)
+            continue
         payload = response.json()
         try:
             _raise_for_error(payload, response.status_code)
@@ -130,16 +138,103 @@ def save_raw(ads, out_dir, label):
     return path
 
 
+def slugify(text):
+    """Turn a brand name into a safe file label, e.g. "Omoda & Jaecoo" -> "omoda_jaecoo"."""
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def summarize_ads(ads):
+    """Count ads and find the first and last delivery start dates.
+
+    Args:
+        ads: list of ad dicts as returned by fetch_ads.
+
+    Returns:
+        dict with ``ads`` (total), ``active`` (no stop date yet),
+        ``first_start`` and ``last_start`` (YYYY-MM-DD or None).
+    """
+    starts = sorted(a["ad_delivery_start_time"][:10] for a in ads if a.get("ad_delivery_start_time"))
+    return {
+        "ads": len(ads),
+        "active": sum(1 for a in ads if not a.get("ad_delivery_stop_time")),
+        "first_start": starts[0] if starts else None,
+        "last_start": starts[-1] if starts else None,
+    }
+
+
+def download_all(cfg, token, out_dir, max_pages=None):
+    """Download every brand in config.yaml, one JSON file per brand.
+
+    A failing brand (API or network error) is recorded and skipped, so one
+    error does not stop the other downloads. An auth or identity error (codes 10 and 190) stops the
+    run, because every other brand would fail the same way.
+
+    Args:
+        cfg: full config dict.
+        token: Meta access token.
+        out_dir: folder for the raw JSON files.
+        max_pages: page limit per brand (None = all).
+
+    Returns:
+        list of dicts, one per brand: name, file, error and the summarize_ads fields.
+    """
+    results = []
+    for brand in cfg["brands"]:
+        print(f"Downloading {brand['name']}...", flush=True)
+        row = {"brand": brand["name"], "file": None, "error": None}
+        try:
+            params = build_params(cfg, page_ids=brand["page_ids"])
+            ads = fetch_ads(params, token, cfg["meta"], max_pages)
+        except (MetaApiError, requests.RequestException) as exc:
+            if getattr(exc, "code", None) in (IDENTITY_CODE, 190):
+                raise
+            row.update(error=str(exc), **summarize_ads([]))
+        else:
+            path = save_raw(ads, out_dir, slugify(brand["name"]))
+            row.update(file=path.name, **summarize_ads(ads))
+        results.append(row)
+    return results
+
+
+def format_summary(results):
+    """Return the per-brand results as a plain-text table."""
+    header = f"{'Brand':<16}{'Ads':>7}{'Active':>8}  {'First start':<12}{'Last start':<12}"
+    lines = [header, "-" * len(header)]
+    for r in results:
+        if r["error"]:
+            lines.append(f"{r['brand']:<16}  ERROR: {r['error']}")
+            continue
+        lines.append(
+            f"{r['brand']:<16}{r['ads']:>7}{r['active']:>8}  "
+            f"{r['first_start'] or '-':<12}{r['last_start'] or '-':<12}"
+        )
+    total = sum(r["ads"] for r in results)
+    lines += ["-" * len(header), f"{'TOTAL':<16}{total:>7}"]
+    return "\n".join(lines)
+
+
 def main():
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description="Download ads from the Meta Ad Library.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--search", help="Keyword search, e.g. BYD")
     group.add_argument("--brand", help="Brand name from config.yaml (uses its page_ids)")
+    group.add_argument("--all", action="store_true", help="Every brand in config.yaml")
     parser.add_argument("--max-pages", type=int, default=None)
     args = parser.parse_args()
 
     cfg = load_config()
+    out_dir = PROJECT_ROOT / cfg["paths"]["raw"]
+    token = get_secret("META_ACCESS_TOKEN")
+
+    if args.all:
+        results = download_all(cfg, token, out_dir, args.max_pages)
+        print()
+        print(format_summary(results))
+        if any(r["error"] for r in results):
+            raise SystemExit(1)
+        return
+
     if args.brand:
         brand = next((b for b in cfg["brands"] if b["name"].lower() == args.brand.lower()), None)
         if brand is None:
@@ -149,10 +244,8 @@ def main():
     else:
         params = build_params(cfg, search_terms=args.search)
         label = args.search
-    label = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
-
-    ads = fetch_ads(params, get_secret("META_ACCESS_TOKEN"), cfg["meta"], args.max_pages)
-    path = save_raw(ads, PROJECT_ROOT / cfg["paths"]["raw"], label)
+    ads = fetch_ads(params, token, cfg["meta"], args.max_pages)
+    path = save_raw(ads, out_dir, slugify(label))
     print(f"{len(ads)} ads saved to {path.relative_to(PROJECT_ROOT)}")
 
 

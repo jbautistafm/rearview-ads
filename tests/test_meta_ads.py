@@ -127,3 +127,70 @@ def test_empty_response(cfg, monkeypatch, tmp_path):
     ads = fetch_ads(build_params(cfg, search_terms="nothing"), TOKEN, cfg["meta"])
     assert ads == []
     assert json.loads(save_raw(ads, tmp_path, "empty").read_text(encoding="utf-8")) == []
+
+
+def test_summarize_ads():
+    ads = [
+        {"id": "1", "ad_delivery_start_time": "2026-03-10", "ad_delivery_stop_time": "2026-04-01"},
+        {"id": "2", "ad_delivery_start_time": "2025-12-20"},
+        {"id": "3"},
+    ]
+    assert meta_ads.summarize_ads(ads) == {
+        "ads": 3, "active": 2, "first_start": "2025-12-20", "last_start": "2026-03-10",
+    }
+
+
+def test_download_all_one_file_per_brand_and_skips_errors(cfg, monkeypatch, tmp_path):
+    cfg["brands"] = cfg["brands"][:3]
+    failing = cfg["brands"][1]["page_ids"][0]
+
+    def fake_fetch(params, token, meta_cfg, max_pages=None):
+        if str(failing) in params["search_page_ids"]:
+            raise MetaApiError("Unknown error", code=1)
+        return [{"id": "1", "ad_delivery_start_time": "2026-01-05"}]
+
+    monkeypatch.setattr(meta_ads, "fetch_ads", fake_fetch)
+    results = meta_ads.download_all(cfg, TOKEN, tmp_path)
+    assert [r["brand"] for r in results] == [b["name"] for b in cfg["brands"]]
+    assert results[1]["error"] == "Unknown error" and results[1]["file"] is None
+    assert len(list(tmp_path.glob("*.json"))) == 2
+    assert "TOTAL" in meta_ads.format_summary(results)
+
+
+def test_download_all_stops_on_auth_error(cfg, monkeypatch, tmp_path):
+    def fake_fetch(params, token, meta_cfg, max_pages=None):
+        raise MetaApiError("Invalid OAuth access token", code=190)
+
+    monkeypatch.setattr(meta_ads, "fetch_ads", fake_fetch)
+    with pytest.raises(MetaApiError):
+        meta_ads.download_all(cfg, TOKEN, tmp_path)
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_connection_reset_retries(cfg, monkeypatch):
+    calls = []
+    ok = FakeResponse({"data": [{"id": "1"}]})
+
+    def flaky_get(url, params=None, timeout=None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise meta_ads.requests.ConnectionError("Connection aborted")
+        return ok
+
+    monkeypatch.setattr(meta_ads.requests, "get", flaky_get)
+    monkeypatch.setattr(meta_ads.time, "sleep", lambda s: None)
+    ads = fetch_ads(build_params(cfg, search_terms="BYD"), TOKEN, cfg["meta"])
+    assert len(ads) == 1 and len(calls) == 2
+
+
+def test_download_all_skips_network_error(cfg, monkeypatch, tmp_path):
+    cfg["brands"] = cfg["brands"][:2]
+
+    def fake_fetch(params, token, meta_cfg, max_pages=None):
+        if str(cfg["brands"][0]["page_ids"][0]) in params["search_page_ids"]:
+            raise meta_ads.requests.ConnectionError("Connection aborted")
+        return [{"id": "1"}]
+
+    monkeypatch.setattr(meta_ads, "fetch_ads", fake_fetch)
+    results = meta_ads.download_all(cfg, TOKEN, tmp_path)
+    assert results[0]["error"] and results[1]["ads"] == 1
