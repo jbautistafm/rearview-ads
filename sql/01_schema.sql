@@ -1,0 +1,21 @@
+-- 01_schema.sql: DDL for the Rearview Ads database (DuckDB).
+-- Creates dimensions, facts and enrichment tables with primary and foreign keys.
+-- Run once from src/transform/load.py (idempotent: CREATE TABLE IF NOT EXISTS).
+--
+-- Status: skeleton, implemented in week 3.
+
+-- Planned tables (see docs/erd.md):
+--   dim_brand            brand_id, brand_name, origin, tier, is_ev_only
+--   dim_page             page_id, brand_id, page_name, country_page
+--   dim_date             date, week, month, year
+--   fact_ad              ad_id, page_id, start_date, stop_date, is_active, duration_days,
+--                        is_censored, is_left_truncated, platforms, eu_reach, body, title,
+--                        description, language, n_body_versions, body_is_empty,
+--                        creative_group_id, snapshot_url, extracted_at
+--   ad_audience_target   ad_id, age_min, age_max, gender, location, broad_targeting
+--   ad_audience_reach    ad_id, country, age_range, gender, reach
+--   ad_tag               ad_id, angle, has_price_offer, has_financing, cta_type, tone,
+--                        mentions_ev, model_version, tagged_at
+--   ad_tag_validation    ad_id, angle_manual, has_price_offer_manual
+--   fact_search_interest brand_id, week, interest_index
+--   ad_prediction        ad_id, p_winner, model_version, scored_at

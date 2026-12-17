@@ -1,0 +1,7 @@
+# Nerón evaluation set (15-20 questions). Status: skeleton, filled in week 11.
+# Each item: question, expected answer, the SQL used to compute it by hand.
+questions: []
+# - id: q01
+#   question: "¿Qué marca lanzó más anuncios en enero?"
+#   expected: "..."
+#   sql: "SELECT ..."
