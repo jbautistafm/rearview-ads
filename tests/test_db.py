@@ -10,7 +10,7 @@ def test_run_sql_file_creates_table(tmp_path):
     sql.write_text("CREATE TABLE t(x INT); INSERT INTO t VALUES (1);", encoding="utf-8")
     con = get_connection(tmp_path / "test.duckdb")
     run_sql_file(con, sql)
-    assert con.execute("SELECT count(*) FROM t").fetchone()[0] == 1
+    assert con.execute("SELECT count(*) FROM t").fetchall()[0][0] == 1
     con.close()
 
 

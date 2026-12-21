@@ -1,6 +1,6 @@
 # Kanban y métricas de éxito
 
-- Tablero (GitHub Projects): _pending link_
+- Tablero (GitHub Projects): https://github.com/users/jbautistafm/projects/1
 - Columnas: Backlog · To do (semana) · In progress · Review · Done
 - Etiquetas: data, sql, stats, ml, app, agent, docs
 

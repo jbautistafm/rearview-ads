@@ -230,3 +230,6 @@ data/processed/*
 !data/processed/.gitkeep
 *.duckdb
 *.duckdb.wal
+
+# Presentation videos (too big for GitHub)
+*.mp4
